@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sync Audio PWA</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="manifest" href="manifest.json">
+</head>
+<body>
+
+    <div class="app">
+        <header class="app-header">
+            <h1>Sync Audio PWA</h1>
+        </header>
+
+        <main>
+            <div id="notification-area" class="notification"></div>
+
+            <div id="player-section">
+                <h2>Player</h2>
+                <input type="file" id="file-input" accept="audio/*">
+                <audio id="audio-player" controls></audio>
+            </div>
+
+            <div id="connection-section">
+                <h2>Connection</h2>
+                <div class="status">
+                    Status: <span id="connection-status" class="disconnected">Disconnected</span>
+                </div>
+                <button id="create-session-btn">Create Session</button>
+                <br><br>
+                <textarea id="my-signal" readonly placeholder="Your Offer/Answer Signal"></textarea>
+                <br>
+                <textarea id="remote-signal" placeholder="Friend's Offer/Answer Signal"></textarea>
+                <br>
+                <button id="join-session-btn">Join Session</button>
+            </div>
+        </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/simple-peer@9.11.1/simplepeer.min.js"></script>
+    <script src="main.js"></script>
+</body>
+</html>
