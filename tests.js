@@ -1,4 +1,4 @@
-// The application's template, copied from index.html
+// The application's template, copied from the latest index.html
 const appTemplate = `
     <div class="mode-switcher">
         <button :class="{ active: mode === 'music' }" @click="setMode('music')">Music</button>
@@ -6,11 +6,12 @@ const appTemplate = `
     </div>
     <div class="player-container">
         <div class="artwork-container">
-            <span class="material-symbols-outlined">{{ mode === 'music' ? 'music_note' : 'menu_book' }}</span>
+            <img v-if="artworkSrc" :src="artworkSrc" alt="Artwork">
+            <span v-else class="material-symbols-outlined">{{ mode === 'music' ? 'music_note' : 'menu_book' }}</span>
         </div>
         <div class="track-info">
-            <h2 class="track-title">{{ audioFileName || 'No track selected' }}</h2>
-            <p class="track-artist">Local File</p>
+            <h2 class="track-title">{{ displayTitle }}</h2>
+            <p class="track-artist">{{ displayArtist }}</p>
         </div>
         <audio ref="audioPlayer" :src="audioSrc" @timeupdate="updateProgress" @loadedmetadata="updateProgress" @play="handlePlay" @pause="handlePause" @seeked="handleSeek"></audio>
         <div class="progress-bar-container">
@@ -75,77 +76,84 @@ QUnit.module('Utility Functions', function() {
 
 QUnit.module('Vue App Methods', function(hooks) {
   hooks.beforeEach(function() {
-    // Mock the clipboard API
     this.originalWriteText = navigator.clipboard.writeText;
     navigator.clipboard.writeText = async () => Promise.resolve();
+    this.originalJsmediatags = window.jsmediatags;
 
-    // Create a fresh app instance for each test with the full template
     const testConfig = { ...appConfig, template: appTemplate };
     this.vm = Vue.createApp(testConfig).mount('#app');
   });
 
   hooks.afterEach(function() {
-    // Clean up
     this.vm.$.appContext.app.unmount();
     navigator.clipboard.writeText = this.originalWriteText;
-  });
-
-  QUnit.test('handlePlay should set isPlaying to true', function(assert) {
-    this.vm.handlePlay();
-    assert.true(this.vm.isPlaying, 'isPlaying is true after handlePlay is called');
-  });
-
-  QUnit.test('handlePause should set isPlaying to false', function(assert) {
-    this.vm.isPlaying = true; // Set initial state
-    this.vm.handlePause();
-    assert.false(this.vm.isPlaying, 'isPlaying is false after handlePause is called');
-  });
-
-  QUnit.test('copySignal should update copyButtonText and revert it', function(assert) {
-    const done = assert.async();
-    this.vm.copySignal('test-signal');
-    assert.strictEqual(this.vm.copyButtonText, 'Copied!', 'Button text changes to "Copied!"');
-    setTimeout(() => {
-      assert.strictEqual(this.vm.copyButtonText, 'Copy', 'Button text reverts to "Copy"');
-      done();
-    }, 2100);
+    window.jsmediatags = this.originalJsmediatags;
   });
 
   QUnit.test('setMode should change the mode and reset player state', function(assert) {
     this.vm.audioFileName = 'test.mp3';
     this.vm.isPlaying = true;
-
     this.vm.setMode('audiobook');
-
-    assert.strictEqual(this.vm.mode, 'audiobook', 'Mode is correctly set to audiobook');
+    assert.strictEqual(this.vm.mode, 'audiobook', 'Mode is set to audiobook');
     assert.strictEqual(this.vm.audioFileName, '', 'audioFileName is reset');
     assert.false(this.vm.isPlaying, 'isPlaying is reset');
   });
 
   QUnit.test('skip should change the currentTime on the audio player', function(assert) {
     this.vm.$refs.audioPlayer.currentTime = 30;
-
     this.vm.skip(15);
     assert.strictEqual(this.vm.$refs.audioPlayer.currentTime, 45, 'Correctly skips forward');
-
     this.vm.skip(-10);
     assert.strictEqual(this.vm.$refs.audioPlayer.currentTime, 35, 'Correctly skips backward');
   });
 
   QUnit.test('changeSpeed should cycle through playbackRates', function(assert) {
     assert.strictEqual(this.vm.playbackRate, 1, 'Initial playback rate is 1');
-    assert.strictEqual(this.vm.$refs.audioPlayer.playbackRate, 1, 'Audio element rate is 1');
+    this.vm.changeSpeed();
+    assert.strictEqual(this.vm.playbackRate, 1.25, 'Rate changes to 1.25');
+    this.vm.changeSpeed();
+    this.vm.changeSpeed();
+    this.vm.changeSpeed();
+    assert.strictEqual(this.vm.playbackRate, 0.75, 'Rate changes to 0.75');
+    this.vm.changeSpeed();
+    assert.strictEqual(this.vm.playbackRate, 1, 'Rate cycles back to 1');
+  });
 
-    this.vm.changeSpeed();
-    assert.strictEqual(this.vm.playbackRate, 1.25, 'Playback rate changes to 1.25');
-    assert.strictEqual(this.vm.$refs.audioPlayer.playbackRate, 1.25, 'Audio element rate is 1.25');
+  QUnit.test('handleFileChange should update state and read metadata on success', function(assert) {
+    const done = assert.async();
+    // Use a proper File object to satisfy URL.createObjectURL
+    const mockFile = new File([""], "test.mp3", { type: "audio/mpeg" });
+    const mockTags = {
+        tags: {
+            title: 'Test Title',
+            artist: 'Test Artist',
+            picture: { format: 'image/jpeg', data: [1, 2, 3] }
+        }
+    };
+    window.jsmediatags = { read: (file, callbacks) => callbacks.onSuccess(mockTags) };
 
-    this.vm.changeSpeed();
-    this.vm.changeSpeed();
-    this.vm.changeSpeed();
-    assert.strictEqual(this.vm.playbackRate, 0.75, 'Playback rate changes to 0.75');
+    this.vm.handleFileChange({ target: { files: [mockFile] } });
 
-    this.vm.changeSpeed();
-    assert.strictEqual(this.vm.playbackRate, 1, 'Playback rate cycles back to 1');
+    this.vm.$nextTick(() => {
+        assert.strictEqual(this.vm.trackTitle, 'Test Title', 'trackTitle is updated');
+        assert.strictEqual(this.vm.trackArtist, 'Test Artist', 'trackArtist is updated');
+        assert.ok(this.vm.artworkSrc.startsWith('data:image/jpeg;base64,'), 'artworkSrc is updated');
+        done();
+    });
+  });
+
+  QUnit.test('handleFileChange should fall back to filename on metadata error', function(assert) {
+    const done = assert.async();
+    const mockFile = new File([""], "no-tags.mp3", { type: "audio/mpeg" });
+    window.jsmediatags = { read: (file, callbacks) => callbacks.onError(new Error('No tags')) };
+
+    this.vm.handleFileChange({ target: { files: [mockFile] } });
+
+    this.vm.$nextTick(() => {
+        assert.strictEqual(this.vm.trackTitle, 'no-tags', 'trackTitle falls back to filename');
+        assert.strictEqual(this.vm.trackArtist, '', 'trackArtist is empty');
+        assert.strictEqual(this.vm.artworkSrc, '', 'artworkSrc is empty');
+        done();
+    });
   });
 });

@@ -19,12 +19,13 @@
 
         <div class="player-container">
             <div class="artwork-container">
-                <span class="material-symbols-outlined">{{ mode === 'music' ? 'music_note' : 'menu_book' }}</span>
+                <img v-if="artworkSrc" :src="artworkSrc" alt="Artwork">
+                <span v-else class="material-symbols-outlined">{{ mode === 'music' ? 'music_note' : 'menu_book' }}</span>
             </div>
 
             <div class="track-info">
-                <h2 class="track-title">{{ audioFileName || 'No track selected' }}</h2>
-                <p class="track-artist">Local File</p>
+                <h2 class="track-title">{{ displayTitle }}</h2>
+                <p class="track-artist">{{ displayArtist }}</p>
             </div>
 
             <audio ref="audioPlayer" :src="audioSrc" @timeupdate="updateProgress" @loadedmetadata="updateProgress" @play="handlePlay" @pause="handlePause" @seeked="handleSeek"></audio>
@@ -112,6 +113,7 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/simple-peer@9.11.1/simplepeer.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js"></script>
     <script src="main.js"></script>
 </body>
 </html>

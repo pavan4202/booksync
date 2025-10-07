@@ -11,6 +11,9 @@ const appConfig = {
             // Player state
             audioSrc: null,
             audioFileName: '',
+            trackTitle: '',
+            trackArtist: '',
+            artworkSrc: '',
             isPlaying: false,
             playbackTime: 0,
             trackDuration: 0,
@@ -37,17 +40,25 @@ const appConfig = {
         },
         connectionClass() {
             return this.connected ? 'connected' : 'disconnected';
+        },
+        displayTitle() {
+            return this.trackTitle || this.audioFileName || 'No track selected';
+        },
+        displayArtist() {
+            return this.trackArtist || (this.audioFileName ? 'Local File' : '');
         }
     },
     methods: {
         // --- UI & Player Methods ---
-        formatTime, // Using the standalone function
+        formatTime,
         setMode(mode) {
             this.mode = mode;
-            // Reset player state when changing modes
             if (this.$refs.audioPlayer) this.$refs.audioPlayer.pause();
             this.audioSrc = null;
             this.audioFileName = '';
+            this.trackTitle = '';
+            this.trackArtist = '';
+            this.artworkSrc = '';
             this.isPlaying = false;
             this.playbackTime = 0;
             this.trackDuration = 0;
@@ -55,28 +66,44 @@ const appConfig = {
             if (this.$refs.audioPlayer) this.$refs.audioPlayer.playbackRate = 1;
         },
         openFilePicker() {
-            // The file input in the music controls is the primary one, but this will work for both
             document.getElementById('file-input').click();
         },
         handleFileChange(event) {
             const file = event.target.files[0];
-            if (file) {
-                this.audioSrc = URL.createObjectURL(file);
-                this.audioFileName = file.name;
-                this.isPlaying = false;
-                this.playbackTime = 0;
-                this.notification = '';
-                this.sendSyncData({ type: 'NEW_SONG', name: file.name });
-            }
+            if (!file) return;
+
+            // Reset state for new file
+            this.setMode(this.mode);
+
+            this.audioSrc = URL.createObjectURL(file);
+            this.audioFileName = file.name;
+            this.notification = '';
+            this.sendSyncData({ type: 'NEW_SONG', name: file.name });
+
+            // Read metadata using jsmediatags
+            window.jsmediatags.read(file, {
+                onSuccess: (tag) => {
+                    console.log('Metadata found:', tag);
+                    const { title, artist, picture } = tag.tags;
+                    this.trackTitle = title || '';
+                    this.trackArtist = artist || '';
+
+                    if (picture) {
+                        const base64String = btoa(String.fromCharCode.apply(null, picture.data));
+                        this.artworkSrc = `data:${picture.format};base64,${base64String}`;
+                    }
+                },
+                onError: (error) => {
+                    console.log('No metadata found, falling back to filename.');
+                    this.trackTitle = this.audioFileName.replace(/\.[^/.]+$/, "");
+                }
+            });
         },
         togglePlayPause() {
             const audioPlayer = this.$refs.audioPlayer;
             if (!audioPlayer.src) return;
-            if (this.isPlaying) {
-                audioPlayer.pause();
-            } else {
-                audioPlayer.play();
-            }
+            if (this.isPlaying) audioPlayer.pause();
+            else audioPlayer.play();
         },
         updateProgress() {
             const audioPlayer = this.$refs.audioPlayer;
@@ -84,8 +111,7 @@ const appConfig = {
             this.trackDuration = audioPlayer.duration || 0;
         },
         seek(event) {
-            const time = event.target.value;
-            this.$refs.audioPlayer.currentTime = time;
+            this.$refs.audioPlayer.currentTime = event.target.value;
         },
         skip(seconds) {
             const audioPlayer = this.$refs.audioPlayer;
@@ -215,7 +241,6 @@ const appConfig = {
 
 const app = Vue.createApp(appConfig);
 
-// In a test environment, we will mount the app manually in each test.
 if (typeof QUnit === 'undefined') {
     app.mount('#app');
 }
