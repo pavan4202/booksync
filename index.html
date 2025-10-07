@@ -3,36 +3,66 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sync Audio PWA (Vue.js)</title>
+    <title>Sync Audio PWA</title>
     <link rel="stylesheet" href="style.css">
     <link rel="manifest" href="manifest.json">
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet" />
 </head>
 <body>
 
     <div id="app">
-        <header class="app-header">
-            <h1>Sync Audio</h1>
-        </header>
-
-        <main>
-            <div v-if="notification" class="notification">{{ notification }}</div>
-
-            <div class="card">
-                <h2>Player</h2>
-                <label for="file-input" class="file-label">{{ audioFileName || 'Choose an audio file' }}</label>
-                <input id="file-input" type="file" @change="handleFileChange" accept="audio/*">
-                <audio ref="audioPlayer" :src="audioSrc" controls @play="handlePlay" @pause="handlePause" @seeked="handleSeek"></audio>
+        <div class="player-container">
+            <div class="artwork-container">
+                <span class="material-symbols-outlined">music_note</span>
             </div>
 
-            <div class="card">
-                <h2>Connection</h2>
+            <div class="track-info">
+                <h2 class="track-title">{{ audioFileName || 'No track selected' }}</h2>
+                <p class="track-artist">Local File</p>
+            </div>
+
+            <audio ref="audioPlayer" :src="audioSrc" @timeupdate="updateProgress" @loadedmetadata="updateProgress" @play="handlePlay" @pause="handlePause" @seeked="handleSeek"></audio>
+
+            <div class="progress-bar-container">
+                <input type="range" class="progress-bar" :value="playbackTime" @input="seek" min="0" :max="trackDuration">
+                <div class="time-display">
+                    <span>{{ formatTime(playbackTime) }}</span>
+                    <span>{{ formatTime(trackDuration) }}</span>
+                </div>
+            </div>
+
+            <div class="controls">
+                <button class="control-btn" @click="openFilePicker">
+                    <span class="material-symbols-outlined">playlist_add</span>
+                </button>
+                <input id="file-input" type="file" @change="handleFileChange" accept="audio/*" style="display: none;">
+
+                <button class="control-btn main-btn" @click="togglePlayPause">
+                    <span class="material-symbols-outlined">{{ isPlaying ? 'pause' : 'play_arrow' }}</span>
+                </button>
+
+                <button class="control-btn" @click="showConnectionModal = true">
+                    <span class="material-symbols-outlined">sync</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Connection Modal -->
+        <div class="modal-overlay" v-if="showConnectionModal" @click.self="showConnectionModal = false">
+            <div class="modal-content">
+                <h2>Sync Play</h2>
                 <div class="status">
                     <span class="status-dot" :class="connectionClass"></span>
                     <span>{{ connectionStatus }}</span>
                 </div>
 
-                <button @click="createSession" :disabled="peer">Create Session</button>
+                <div v-if="!peer">
+                    <button class="modal-btn" @click="createSession">Create Session</button>
+                    <p class="or-divider"><span>or</span></p>
+                    <textarea v-model="remoteSignal" placeholder="Paste friend's session code here"></textarea>
+                    <button class="modal-btn" @click="joinSession" :disabled="!remoteSignal">Join Session</button>
+                </div>
 
                 <div v-if="mySignal">
                     <h3>Your Session Code:</h3>
@@ -41,14 +71,9 @@
                         <button class="copy-button" @click="copySignal(mySignal)">{{ copyButtonText }}</button>
                     </div>
                 </div>
-
-                <div v-if="!peer">
-                    <h3>Join a Session:</h3>
-                     <textarea v-model="remoteSignal" placeholder="Paste friend's session code here"></textarea>
-                     <button @click="joinSession" :disabled="!remoteSignal">Join Session</button>
-                </div>
+                <div v-if="notification" class="notification">{{ notification }}</div>
             </div>
-        </main>
+        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/simple-peer@9.11.1/simplepeer.min.js"></script>

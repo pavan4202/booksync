@@ -1,15 +1,24 @@
 const app = Vue.createApp({
     data() {
         return {
+            // Player state
             audioSrc: null,
             audioFileName: '',
+            isPlaying: false,
+            playbackTime: 0,
+            trackDuration: 0,
+
+            // Connection state
             peer: null,
             connected: false,
             mySignal: '',
             remoteSignal: '',
+
+            // UI State
+            showConnectionModal: false,
             notification: '',
             copyButtonText: 'Copy',
-            seeking: false,
+            seeking: false, // Prevents event loops
         };
     },
     computed: {
@@ -21,20 +30,47 @@ const app = Vue.createApp({
         }
     },
     methods: {
+        // --- UI & Player Methods ---
+        formatTime(seconds) {
+            const minutes = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${minutes}:${secs.toString().padStart(2, '0')}`;
+        },
+        openFilePicker() {
+            document.getElementById('file-input').click();
+        },
         handleFileChange(event) {
             const file = event.target.files[0];
             if (file) {
                 this.audioSrc = URL.createObjectURL(file);
                 this.audioFileName = file.name;
-                this.notification = ''; // Clear song change notification
+                this.isPlaying = false;
+                this.playbackTime = 0;
+                this.notification = '';
                 this.sendSyncData({ type: 'NEW_SONG', name: file.name });
             }
         },
-        copySignal(signal) {
-            navigator.clipboard.writeText(signal);
-            this.copyButtonText = 'Copied!';
-            setTimeout(() => this.copyButtonText = 'Copy', 2000);
+        togglePlayPause() {
+            const audioPlayer = this.$refs.audioPlayer;
+            if (!audioPlayer.src) return;
+            if (this.isPlaying) {
+                audioPlayer.pause();
+            } else {
+                audioPlayer.play();
+            }
         },
+        updateProgress() {
+            const audioPlayer = this.$refs.audioPlayer;
+            this.playbackTime = audioPlayer.currentTime;
+            this.trackDuration = audioPlayer.duration || 0;
+        },
+        seek(event) {
+            const time = event.target.value;
+            this.$refs.audioPlayer.currentTime = time;
+            // The 'seeked' event will fire after this, which then sends the sync data
+        },
+
+        // --- P2P Sync Methods ---
         sendSyncData(data) {
             if (this.peer && this.connected) {
                 try {
@@ -45,49 +81,53 @@ const app = Vue.createApp({
             }
         },
         handlePlay() {
+            this.isPlaying = true;
             if (!this.seeking) this.sendSyncData({ type: 'PLAY' });
         },
         handlePause() {
+            this.isPlaying = false;
             if (!this.seeking) this.sendSyncData({ type: 'PAUSE' });
         },
         handleSeek() {
             if (!this.seeking) this.sendSyncData({ type: 'SEEK', time: this.$refs.audioPlayer.currentTime });
         },
+
+        // --- Connection (Modal) Methods ---
+        copySignal(signal) {
+            navigator.clipboard.writeText(signal);
+            this.copyButtonText = 'Copied!';
+            setTimeout(() => this.copyButtonText = 'Copy', 2000);
+        },
         setupPeer(initiator) {
-            if (this.peer) {
-                this.peer.destroy();
-            }
+            if (this.peer) this.peer.destroy();
 
-            const p = new SimplePeer({ initiator, trickle: false });
-            this.peer = p;
+            this.peer = new SimplePeer({ initiator, trickle: false });
 
-            p.on('error', (err) => {
+            this.peer.on('error', (err) => {
                 console.error('peer error', err);
                 this.notification = 'Connection error. Please try again.';
-                this.peer = null; // Reset peer state on error
+                this.peer = null;
             });
 
-            p.on('connect', () => {
+            this.peer.on('connect', () => {
                 this.connected = true;
                 this.notification = 'Successfully connected!';
-                setTimeout(() => this.notification = '', 3000);
+                this.showConnectionModal = false;
             });
 
-            p.on('close', () => {
+            this.peer.on('close', () => {
                 this.connected = false;
                 this.peer = null;
                 this.mySignal = '';
                 this.notification = 'Connection closed.';
             });
 
-            p.on('signal', (data) => {
+            this.peer.on('signal', (data) => {
                 this.mySignal = JSON.stringify(data);
-                if (!initiator) {
-                    this.copySignal(this.mySignal);
-                }
+                if (!initiator) this.copySignal(this.mySignal);
             });
 
-            p.on('data', (data) => {
+            this.peer.on('data', (data) => {
                 const message = JSON.parse(data.toString());
                 this.seeking = true;
                 const audioPlayer = this.$refs.audioPlayer;
@@ -114,18 +154,17 @@ const app = Vue.createApp({
         },
         joinSession() {
             if (!this.remoteSignal.trim()) {
-                this.notification = 'Please paste the session code from your friend.';
+                this.notification = 'Please paste the session code.';
                 return;
             }
             this.setupPeer(false);
-            // Give Vue time to create the peer and its signal event listener
             this.$nextTick(() => {
                 try {
                     this.peer.signal(JSON.parse(this.remoteSignal));
                 } catch (err) {
                     console.error('Invalid signal data', err);
-                    this.notification = 'Invalid session code. Please check what you pasted.';
-                    this.peer = null; // Reset peer state
+                    this.notification = 'Invalid session code.';
+                    this.peer = null;
                 }
             });
         }
