@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sync Audio PWA Tests</title>
+  <link rel="stylesheet" href="https://code.jquery.com/qunit/qunit-2.20.0.css">
+</head>
+<body>
+  <div id="qunit"></div>
+  <div id="qunit-fixture">
+      <!-- Fixture for Vue app -->
+      <div id="app"></div>
+  </div>
+
+  <!-- Frameworks and App Code -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/simple-peer@9.11.1/simplepeer.min.js"></script>
+  <script src="main.js"></script>
+
+  <!-- Test Framework and Tests -->
+  <script src="https://code.jquery.com/qunit/qunit-2.20.0.js"></script>
+  <script src="tests.js"></script>
+</body>
+</html>

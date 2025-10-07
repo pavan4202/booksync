@@ -1,4 +1,11 @@
-const app = Vue.createApp({
+// --- Utility Functions ---
+function formatTime(seconds) {
+    const minutes = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${minutes}:${secs.toString().padStart(2, '0')}`;
+}
+
+const appConfig = {
     data() {
         return {
             // Player state
@@ -31,11 +38,7 @@ const app = Vue.createApp({
     },
     methods: {
         // --- UI & Player Methods ---
-        formatTime(seconds) {
-            const minutes = Math.floor(seconds / 60);
-            const secs = Math.floor(seconds % 60);
-            return `${minutes}:${secs.toString().padStart(2, '0')}`;
-        },
+        formatTime, // Using the standalone function
         openFilePicker() {
             document.getElementById('file-input').click();
         },
@@ -176,6 +179,11 @@ const app = Vue.createApp({
                 .catch(err => console.error('Service worker not registered', err));
         }
     }
-});
+};
 
-app.mount('#app');
+const app = Vue.createApp(appConfig);
+
+// In a test environment, we will mount the app manually in each test.
+if (typeof QUnit === 'undefined') {
+    app.mount('#app');
+}
