@@ -14,6 +14,9 @@ const appConfig = {
             isPlaying: false,
             playbackTime: 0,
             trackDuration: 0,
+            mode: 'music', // 'music' or 'audiobook'
+            playbackRate: 1,
+            playbackRates: [1, 1.25, 1.5, 2, 0.75],
 
             // Connection state
             peer: null,
@@ -39,7 +42,20 @@ const appConfig = {
     methods: {
         // --- UI & Player Methods ---
         formatTime, // Using the standalone function
+        setMode(mode) {
+            this.mode = mode;
+            // Reset player state when changing modes
+            if (this.$refs.audioPlayer) this.$refs.audioPlayer.pause();
+            this.audioSrc = null;
+            this.audioFileName = '';
+            this.isPlaying = false;
+            this.playbackTime = 0;
+            this.trackDuration = 0;
+            this.playbackRate = 1;
+            if (this.$refs.audioPlayer) this.$refs.audioPlayer.playbackRate = 1;
+        },
         openFilePicker() {
+            // The file input in the music controls is the primary one, but this will work for both
             document.getElementById('file-input').click();
         },
         handleFileChange(event) {
@@ -70,7 +86,19 @@ const appConfig = {
         seek(event) {
             const time = event.target.value;
             this.$refs.audioPlayer.currentTime = time;
-            // The 'seeked' event will fire after this, which then sends the sync data
+        },
+        skip(seconds) {
+            const audioPlayer = this.$refs.audioPlayer;
+            audioPlayer.currentTime += seconds;
+            this.sendSyncData({ type: 'SEEK', time: audioPlayer.currentTime });
+        },
+        changeSpeed() {
+            const currentIndex = this.playbackRates.indexOf(this.playbackRate);
+            const nextIndex = (currentIndex + 1) % this.playbackRates.length;
+            const newRate = this.playbackRates[nextIndex];
+            this.playbackRate = newRate;
+            this.$refs.audioPlayer.playbackRate = newRate;
+            this.sendSyncData({ type: 'CHANGE_SPEED', rate: newRate });
         },
 
         // --- P2P Sync Methods ---
@@ -144,6 +172,10 @@ const appConfig = {
                         break;
                     case 'SEEK':
                         audioPlayer.currentTime = message.time;
+                        break;
+                    case 'CHANGE_SPEED':
+                        this.playbackRate = message.rate;
+                        audioPlayer.playbackRate = message.rate;
                         break;
                     case 'NEW_SONG':
                         this.notification = `Friend selected: ${message.name}. Please select the same file.`;

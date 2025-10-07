@@ -158,6 +158,55 @@ audio {
     font-size: 48px;
 }
 
+.shared-controls {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    margin-top: 15px;
+    padding-top: 15px;
+    border-top: 1px solid var(--border-color);
+}
+
+.shared-controls .control-btn {
+    color: var(--text-secondary-color);
+    font-weight: 600;
+    font-size: 1rem;
+}
+
+.shared-controls .control-btn .material-symbols-outlined {
+    font-size: 28px;
+}
+
+
+/* Mode Switcher */
+.mode-switcher {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 20px;
+    background-color: #E9ECF0;
+    border-radius: 12px;
+    padding: 5px;
+}
+
+.mode-switcher button {
+    background: none;
+    border: none;
+    padding: 10px 20px;
+    color: var(--text-secondary-color);
+    font-weight: 600;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.3s, color 0.3s;
+    flex: 1;
+}
+
+.mode-switcher button.active {
+    background-color: white;
+    color: var(--primary-color);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+}
+
+
 /* Modal Styles */
 .modal-overlay {
     position: fixed;
