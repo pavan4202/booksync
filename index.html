@@ -3,38 +3,40 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sync Audio PWA</title>
+    <title>Sync Audio PWA (Vue.js)</title>
     <link rel="stylesheet" href="style.css">
     <link rel="manifest" href="manifest.json">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
 </head>
 <body>
 
-    <div class="app">
+    <div id="app">
         <header class="app-header">
             <h1>Sync Audio PWA</h1>
         </header>
 
         <main>
-            <div id="notification-area" class="notification"></div>
+            <div v-if="notification" class="notification">{{ notification }}</div>
 
             <div id="player-section">
                 <h2>Player</h2>
-                <input type="file" id="file-input" accept="audio/*">
-                <audio id="audio-player" controls></audio>
+                <input type="file" @change="handleFileChange" accept="audio/*">
+                <audio ref="audioPlayer" :src="audioSrc" controls @play="handlePlay" @pause="handlePause" @seeked="handleSeek"></audio>
             </div>
 
             <div id="connection-section">
                 <h2>Connection</h2>
                 <div class="status">
-                    Status: <span id="connection-status" class="disconnected">Disconnected</span>
+                    Status: <span :class="connectionClass">{{ connectionStatus }}</span>
                 </div>
-                <button id="create-session-btn">Create Session</button>
+                <div v-if="copyNotification" class="notification">{{ copyNotification }}</div>
+                <button @click="createSession" :disabled="peer">Create Session</button>
                 <br><br>
-                <textarea id="my-signal" readonly placeholder="Your Offer/Answer Signal"></textarea>
+                <textarea :value="mySignal" @click="$event.target.select()" readonly placeholder="Your Offer/Answer Signal"></textarea>
                 <br>
-                <textarea id="remote-signal" placeholder="Friend's Offer/Answer Signal"></textarea>
+                <textarea v-model="remoteSignal" placeholder="Friend's Offer/Answer Signal" :disabled="peer && connected"></textarea>
                 <br>
-                <button id="join-session-btn">Join Session</button>
+                <button @click="joinSession" :disabled="peer && connected">Join Session</button>
             </div>
         </main>
     </div>
