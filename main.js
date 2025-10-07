@@ -2,12 +2,13 @@ const app = Vue.createApp({
     data() {
         return {
             audioSrc: null,
+            audioFileName: '',
             peer: null,
             connected: false,
             mySignal: '',
             remoteSignal: '',
             notification: '',
-            copyNotification: '',
+            copyButtonText: 'Copy',
             seeking: false,
         };
     },
@@ -20,17 +21,19 @@ const app = Vue.createApp({
         }
     },
     methods: {
-        showCopyNotification(message) {
-            this.copyNotification = message;
-            setTimeout(() => this.copyNotification = '', 3000);
-        },
         handleFileChange(event) {
             const file = event.target.files[0];
             if (file) {
                 this.audioSrc = URL.createObjectURL(file);
+                this.audioFileName = file.name;
                 this.notification = ''; // Clear song change notification
                 this.sendSyncData({ type: 'NEW_SONG', name: file.name });
             }
+        },
+        copySignal(signal) {
+            navigator.clipboard.writeText(signal);
+            this.copyButtonText = 'Copied!';
+            setTimeout(() => this.copyButtonText = 'Copy', 2000);
         },
         sendSyncData(data) {
             if (this.peer && this.connected) {
@@ -58,21 +61,30 @@ const app = Vue.createApp({
             const p = new SimplePeer({ initiator, trickle: false });
             this.peer = p;
 
-            p.on('error', (err) => console.error('peer error', err));
+            p.on('error', (err) => {
+                console.error('peer error', err);
+                this.notification = 'Connection error. Please try again.';
+                this.peer = null; // Reset peer state on error
+            });
 
-            p.on('connect', () => this.connected = true);
+            p.on('connect', () => {
+                this.connected = true;
+                this.notification = 'Successfully connected!';
+                setTimeout(() => this.notification = '', 3000);
+            });
 
             p.on('close', () => {
                 this.connected = false;
                 this.peer = null;
+                this.mySignal = '';
+                this.notification = 'Connection closed.';
             });
 
             p.on('signal', (data) => {
-                const signalData = JSON.stringify(data);
-                this.mySignal = signalData;
-                navigator.clipboard.writeText(signalData);
-                const message = initiator ? 'Offer copied! Send it to your friend.' : 'Answer copied! Send it back.';
-                this.showCopyNotification(message);
+                this.mySignal = JSON.stringify(data);
+                if (!initiator) {
+                    this.copySignal(this.mySignal);
+                }
             });
 
             p.on('data', (data) => {
@@ -101,15 +113,21 @@ const app = Vue.createApp({
             this.setupPeer(true);
         },
         joinSession() {
-            if (!this.peer) {
-                this.setupPeer(false);
+            if (!this.remoteSignal.trim()) {
+                this.notification = 'Please paste the session code from your friend.';
+                return;
             }
-            try {
-                this.peer.signal(JSON.parse(this.remoteSignal));
-            } catch (err) {
-                console.error('Invalid signal data', err);
-                this.notification = 'Invalid signal data. Please check what you pasted.';
-            }
+            this.setupPeer(false);
+            // Give Vue time to create the peer and its signal event listener
+            this.$nextTick(() => {
+                try {
+                    this.peer.signal(JSON.parse(this.remoteSignal));
+                } catch (err) {
+                    console.error('Invalid signal data', err);
+                    this.notification = 'Invalid session code. Please check what you pasted.';
+                    this.peer = null; // Reset peer state
+                }
+            });
         }
     },
     mounted() {

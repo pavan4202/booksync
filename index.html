@@ -12,31 +12,41 @@
 
     <div id="app">
         <header class="app-header">
-            <h1>Sync Audio PWA</h1>
+            <h1>Sync Audio</h1>
         </header>
 
         <main>
             <div v-if="notification" class="notification">{{ notification }}</div>
 
-            <div id="player-section">
+            <div class="card">
                 <h2>Player</h2>
-                <input type="file" @change="handleFileChange" accept="audio/*">
+                <label for="file-input" class="file-label">{{ audioFileName || 'Choose an audio file' }}</label>
+                <input id="file-input" type="file" @change="handleFileChange" accept="audio/*">
                 <audio ref="audioPlayer" :src="audioSrc" controls @play="handlePlay" @pause="handlePause" @seeked="handleSeek"></audio>
             </div>
 
-            <div id="connection-section">
+            <div class="card">
                 <h2>Connection</h2>
                 <div class="status">
-                    Status: <span :class="connectionClass">{{ connectionStatus }}</span>
+                    <span class="status-dot" :class="connectionClass"></span>
+                    <span>{{ connectionStatus }}</span>
                 </div>
-                <div v-if="copyNotification" class="notification">{{ copyNotification }}</div>
+
                 <button @click="createSession" :disabled="peer">Create Session</button>
-                <br><br>
-                <textarea :value="mySignal" @click="$event.target.select()" readonly placeholder="Your Offer/Answer Signal"></textarea>
-                <br>
-                <textarea v-model="remoteSignal" placeholder="Friend's Offer/Answer Signal" :disabled="peer && connected"></textarea>
-                <br>
-                <button @click="joinSession" :disabled="peer && connected">Join Session</button>
+
+                <div v-if="mySignal">
+                    <h3>Your Session Code:</h3>
+                    <div class="signal-wrapper">
+                        <textarea :value="mySignal" readonly></textarea>
+                        <button class="copy-button" @click="copySignal(mySignal)">{{ copyButtonText }}</button>
+                    </div>
+                </div>
+
+                <div v-if="!peer">
+                    <h3>Join a Session:</h3>
+                     <textarea v-model="remoteSignal" placeholder="Paste friend's session code here"></textarea>
+                     <button @click="joinSession" :disabled="!remoteSignal">Join Session</button>
+                </div>
             </div>
         </main>
     </div>
