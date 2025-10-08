@@ -106,37 +106,26 @@
 
                 <!-- Step 1: Initial Choice -->
                 <div v-if="connectionStep === 'initial'">
-                    <button class="modal-btn" @click="startCreateSession">Create a New Session</button>
+                    <button class="modal-btn" @click="createSession">Create New Session</button>
                     <p class="or-divider"><span>or</span></p>
-                    <button class="modal-btn" @click="startJoinSession">Join a Session</button>
+                    <button class="modal-btn" @click="connectionStep = 'joining'">Join Session</button>
                 </div>
 
-                <!-- Step 2a: Create Session -->
+                <!-- Step 2a: Create Session - Display Session ID -->
                 <div v-if="connectionStep === 'creating'">
-                    <p>1. Copy this code and send it to your friend.</p>
+                    <p>Share this session ID with your friend:</p>
                     <div class="signal-wrapper">
-                        <textarea :value="mySignal" readonly></textarea>
-                        <button class="copy-button" @click="copySignal(mySignal)">{{ copyButtonText }}</button>
+                        <input type="text" :value="sessionId" readonly class="session-input" />
+                        <button class="copy-button" @click="copySessionId">{{ copyButtonText }}</button>
                     </div>
-                    <p>2. Paste your friend's code below.</p>
-                    <textarea v-model="remoteSignal" placeholder="Friend's answer code"></textarea>
-                    <button class="modal-btn" @click="confirmConnection" :disabled="!remoteSignal">Connect</button>
+                    <p class="waiting-text">Waiting for friend to join...</p>
                 </div>
 
-                <!-- Step 2b: Join Session -->
+                <!-- Step 2b: Join Session - Enter Session ID -->
                 <div v-if="connectionStep === 'joining'">
-                    <div v-if="!mySignal">
-                        <p>Paste your friend's code here to generate your answer.</p>
-                        <textarea v-model="remoteSignal" placeholder="Friend's offer code"></textarea>
-                        <button class="modal-btn" @click="generateAnswer" :disabled="!remoteSignal">Generate Answer</button>
-                    </div>
-                    <div v-else>
-                        <p>Success! Send this code back to your friend.</p>
-                        <div class="signal-wrapper">
-                            <textarea :value="mySignal" readonly></textarea>
-                            <button class="copy-button" @click="copySignal(mySignal)">{{ copyButtonText }}</button>
-                        </div>
-                    </div>
+                    <p>Enter the session ID from your friend:</p>
+                    <input type="text" v-model="joinSessionId" placeholder="Enter 6-digit ID" class="session-input" maxlength="6">
+                    <button class="modal-btn" @click="joinSession" :disabled="!joinSessionId || joinSessionId.length < 6">Join</button>
                 </div>
 
                 <div v-if="notification" class="notification">{{ notification }}</div>

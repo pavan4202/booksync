@@ -26,10 +26,11 @@ const appConfig = {
 
             // Connection state
             peer: null,
+            ws: null, // WebSocket connection
             connected: false,
-            mySignal: '',
-            remoteSignal: '',
-            connectionStep: 'initial',
+            sessionId: '',
+            joinSessionId: '', // For the input field
+            connectionStep: 'initial', // 'initial', 'creating', 'joining'
 
             // UI State
             showConnectionModal: false,
@@ -90,12 +91,16 @@ const appConfig = {
                 }
                 if (audioFiles.length > 0) {
                     this.playlist = audioFiles.sort((a, b) => a.name.localeCompare(b.name));
-                    this.playTrack(0);
+                    // Await the track playback to ensure stable testing
+                    await this.playTrack(0);
                 } else {
                     this.notification = 'No audio files found in the selected folder.';
                 }
             } catch (err) {
-                console.error('Error selecting folder:', err);
+                // Ignore AbortError which can happen if the user cancels the dialog
+                if (err.name !== 'AbortError') {
+                    console.error('Error selecting folder:', err);
+                }
             }
         },
         async playTrack(index) {
@@ -127,19 +132,33 @@ const appConfig = {
                 },
                 onError: (error) => { console.log('No metadata found for this track.'); }
             });
-            this.$nextTick(() => {
-                this.$refs.audioPlayer.play();
+            // Return a promise that resolves after playback starts or is interrupted.
+            // This is crucial for stable testing.
+            return new Promise((resolve) => {
+                this.$nextTick(async () => {
+                    try {
+                        await this.$refs.audioPlayer.play();
+                    } catch (error) {
+                        // This error is expected if the user clicks away quickly.
+                        // We can log it for debugging but shouldn't treat it as a fatal app error.
+                        if (error.name !== 'AbortError') {
+                            console.error("Playback error:", error);
+                        }
+                    } finally {
+                        resolve();
+                    }
+                });
             });
         },
-        nextTrack() {
+        async nextTrack() {
             if (this.playlist.length === 0) return;
             const newIndex = (this.currentTrackIndex + 1) % this.playlist.length;
-            this.playTrack(newIndex);
+            await this.playTrack(newIndex);
         },
-        previousTrack() {
+        async previousTrack() {
             if (this.playlist.length === 0) return;
             const newIndex = (this.currentTrackIndex - 1 + this.playlist.length) % this.playlist.length;
-            this.playTrack(newIndex);
+            await this.playTrack(newIndex);
         },
         togglePlayPause() {
             const audioPlayer = this.$refs.audioPlayer;
@@ -185,63 +204,107 @@ const appConfig = {
         handleSeek() {
             if (!this.seeking) this.sendSyncData({ type: 'SEEK', time: this.$refs.audioPlayer.currentTime });
         },
+
+        // --- New Connection Logic ---
+
         resetConnectionState() {
             this.showConnectionModal = false;
             this.connectionStep = 'initial';
-            this.mySignal = '';
-            this.remoteSignal = '';
+            this.sessionId = '';
+            this.joinSessionId = '';
             this.notification = '';
             if (this.peer) {
                 this.peer.destroy();
                 this.peer = null;
             }
+            if (this.ws) {
+                this.ws.close();
+                this.ws = null;
+            }
             this.connected = false;
         },
-        startCreateSession() {
-            this.connectionStep = 'creating';
-            this.setupPeer(true);
+
+        connectToSignalingServer(isHost) {
+            // Use 'wss' in production, 'ws' for local development.
+            const wsUrl = `ws://localhost:8080`;
+            this.ws = new WebSocket(wsUrl);
+
+            this.ws.onopen = () => {
+                console.log('Connected to signaling server.');
+                if (isHost) {
+                    this.ws.send(JSON.stringify({ type: 'create-session' }));
+                }
+            };
+
+            this.ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                switch (data.type) {
+                    case 'session-created':
+                        this.sessionId = data.sessionId;
+                        this.connectionStep = 'creating';
+                        break;
+                    case 'session-joined':
+                        this.notification = 'Friend has joined! Connecting...';
+                        // The joining client (initiator) will now send an offer.
+                        break;
+                    case 'peer-joined':
+                        this.notification = 'Joining session...';
+                        this.setupPeer(true); // Host is the initiator
+                        break;
+                    case 'signal':
+                        if (this.peer) {
+                            this.peer.signal(data.signal);
+                        }
+                        break;
+                    case 'peer-left':
+                        this.notification = 'Your friend has disconnected.';
+                        this.resetConnectionState();
+                        break;
+                    case 'error':
+                        this.notification = `Error: ${data.message}`;
+                        break;
+                }
+            };
+
+            this.ws.onerror = (error) => {
+                console.error('WebSocket error:', error);
+                this.notification = 'Could not connect to the signaling service.';
+            };
+
+            this.ws.onclose = () => {
+                console.log('Disconnected from signaling server.');
+            };
         },
-        startJoinSession() {
-            this.connectionStep = 'joining';
+
+        createSession() {
+            this.connectToSignalingServer(true);
         },
-        generateAnswer() {
-            if (!this.remoteSignal.trim()) {
-                this.notification = 'Please paste the session code.';
+
+        joinSession() {
+            if (!this.joinSessionId || this.joinSessionId.length < 6) {
+                this.notification = "Please enter a valid session ID.";
                 return;
             }
-            this.setupPeer(false);
+            this.sessionId = this.joinSessionId;
+            this.connectToSignalingServer(false); // Not the host
             this.$nextTick(() => {
-                try {
-                    this.peer.signal(JSON.parse(this.remoteSignal));
-                } catch (err) {
-                    this.notification = 'Invalid session code.';
-                    if (this.peer) this.peer.destroy();
-                    this.peer = null;
-                }
+                this.ws.send(JSON.stringify({ type: 'join-session', sessionId: this.sessionId }));
+                this.setupPeer(false); // Client is not the initiator
             });
         },
-        confirmConnection() {
-            if (!this.remoteSignal.trim()) {
-                this.notification = 'Please paste your friend\'s answer code.';
-                return;
-            }
-            try {
-                this.peer.signal(JSON.parse(this.remoteSignal));
-            } catch (err) {
-                this.notification = 'Invalid answer code.';
-            }
-        },
-        copySignal(signal) {
-            navigator.clipboard.writeText(signal);
+
+        copySessionId() {
+            navigator.clipboard.writeText(this.sessionId);
             this.copyButtonText = 'Copied!';
             setTimeout(() => this.copyButtonText = 'Copy', 2000);
         },
+
         setupPeer(initiator) {
             if (this.peer) this.peer.destroy();
-            this.peer = new SimplePeer({ initiator, trickle: false });
+            this.peer = new SimplePeer({ initiator, trickle: true }); // trickle:true is better for speed
 
             this.peer.on('error', (err) => {
-                console.error('peer error', err);
+                console.error('Peer error:', err);
                 this.notification = 'Connection error. Please try again.';
                 this.resetConnectionState();
             });
@@ -249,14 +312,19 @@ const appConfig = {
             this.peer.on('connect', () => {
                 this.connected = true;
                 this.notification = 'Successfully connected!';
-                setTimeout(() => this.resetConnectionState(), 1500);
+                setTimeout(() => {
+                    this.showConnectionModal = false;
+                    this.notification = '';
+                }, 1500);
             });
 
             this.peer.on('close', () => this.resetConnectionState());
 
-            this.peer.on('signal', (data) => {
-                this.mySignal = JSON.stringify(data);
-                if (!initiator) this.copySignal(this.mySignal);
+            this.peer.on('signal', (signalData) => {
+                // Send the signal to the other peer via the WebSocket server
+                if (this.ws) {
+                    this.ws.send(JSON.stringify({ type: 'signal', signal: signalData }));
+                }
             });
 
             this.peer.on('data', (data) => {
