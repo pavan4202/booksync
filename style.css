@@ -23,6 +23,7 @@ body {
     justify-content: center;
     align-items: center;
     min-height: 100vh;
+    overscroll-behavior-y: contain; /* Prevents pull-to-refresh issues on mobile */
 }
 
 .material-symbols-outlined {
@@ -37,6 +38,7 @@ body {
     width: 100%;
     max-width: 380px;
     padding: 20px;
+    box-sizing: border-box;
 }
 
 .player-container {
@@ -44,19 +46,24 @@ body {
     border-radius: 24px;
     padding: 30px;
     box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    /* Constrain the height to prevent scrolling on short screens */
+    max-height: calc(100vh - 80px); /* 80px for top/bottom margins */
 }
 
 .artwork-container {
     width: 100%;
-    padding-bottom: 100%; /* 1:1 Aspect Ratio */
+    aspect-ratio: 1 / 1;
     border-radius: 16px;
     background-color: #E9ECF0;
-    margin-bottom: 25px;
+    margin-bottom: auto; /* Pushes other content down in the flex container */
     display: flex;
     justify-content: center;
     align-items: center;
     position: relative;
     overflow: hidden;
+    flex-shrink: 0;
 }
 
 .artwork-container img {
@@ -75,13 +82,18 @@ body {
 
 .track-info {
     text-align: center;
+    margin-top: 20px;
     margin-bottom: 20px;
+    flex-shrink: 0;
 }
 
 .track-title {
     font-size: 1.5rem;
     font-weight: 600;
     margin: 0 0 5px 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .track-artist {
@@ -96,6 +108,7 @@ audio {
 
 .progress-bar-container {
     margin-bottom: 15px;
+    flex-shrink: 0;
 }
 
 .progress-bar {
@@ -130,6 +143,7 @@ audio {
     display: flex;
     justify-content: space-around;
     align-items: center;
+    flex-shrink: 0;
 }
 
 .control-btn {
@@ -176,6 +190,7 @@ audio {
     margin-top: 15px;
     padding-top: 15px;
     border-top: 1px solid var(--border-color);
+    flex-shrink: 0;
 }
 
 .shared-controls .control-btn {
@@ -357,4 +372,77 @@ textarea {
 @keyframes fadeIn {
     from { opacity: 0; transform: translateY(-10px); }
     to { opacity: 1; transform: translateY(0); }
+}
+
+/* Playlist Styles */
+.playlist-container {
+    margin-top: 20px;
+    background: var(--player-bg);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: var(--shadow);
+    text-align: left;
+}
+
+.playlist-container h2 {
+    margin-top: 0;
+    margin-bottom: 15px;
+    font-size: 1.2rem;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 10px;
+}
+
+.playlist-container ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.playlist-container li {
+    display: flex;
+    align-items: center;
+    padding: 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.playlist-container li:hover {
+    background-color: #F5F7F7;
+}
+
+.playlist-container li.playing {
+    background-color: var(--primary-color);
+    color: white;
+    font-weight: 600;
+}
+
+.playlist-container .track-number {
+    margin-right: 15px;
+    color: var(--text-secondary-color);
+    font-weight: 500;
+}
+
+.playlist-container li.playing .track-number {
+    color: white;
+}
+
+
+/* Media query for very short screens */
+@media (max-height: 700px) {
+    .player-container {
+        padding: 20px;
+    }
+    .track-info {
+        margin-top: 15px;
+        margin-bottom: 15px;
+    }
+    .track-title {
+        font-size: 1.2rem;
+    }
+    .track-artist {
+        font-size: 0.9rem;
+    }
 }

@@ -10,7 +10,6 @@ const appConfig = {
         return {
             // Player state
             audioSrc: null,
-            audioFileName: '',
             trackTitle: '',
             trackArtist: '',
             artworkSrc: '',
@@ -21,18 +20,22 @@ const appConfig = {
             playbackRate: 1,
             playbackRates: [1, 1.25, 1.5, 2, 0.75],
 
+            // Playlist state
+            playlist: [], // Will hold file handles
+            currentTrackIndex: -1,
+
             // Connection state
             peer: null,
             connected: false,
             mySignal: '',
             remoteSignal: '',
-            connectionStep: 'initial', // 'initial', 'creating', 'joining'
+            connectionStep: 'initial',
 
             // UI State
             showConnectionModal: false,
             notification: '',
             copyButtonText: 'Copy',
-            seeking: false, // Prevents event loops
+            seeking: false,
         };
     },
     computed: {
@@ -43,20 +46,24 @@ const appConfig = {
             return this.connected ? 'connected' : 'disconnected';
         },
         displayTitle() {
-            return this.trackTitle || this.audioFileName.replace(/\.[^/.]+$/, "") || 'No track selected';
+            return this.trackTitle || (this.playlist[this.currentTrackIndex]?.name.replace(/\.[^/.]+$/, "")) || 'No track selected';
         },
         displayArtist() {
-            return this.trackArtist || (this.audioFileName ? 'Local File' : '');
+            return this.trackArtist || (this.playlist.length > 0 ? 'Local Folder' : '');
+        },
+        audioFileName() {
+            return this.playlist[this.currentTrackIndex]?.name || '';
         }
     },
     methods: {
-        // --- UI & Player Methods ---
         formatTime,
         setMode(mode) {
             this.mode = mode;
+            this.resetPlayerState();
+        },
+        resetPlayerState() {
             if (this.$refs.audioPlayer) this.$refs.audioPlayer.pause();
             this.audioSrc = null;
-            this.audioFileName = '';
             this.trackTitle = '';
             this.trackArtist = '';
             this.artworkSrc = '';
@@ -64,27 +71,49 @@ const appConfig = {
             this.playbackTime = 0;
             this.trackDuration = 0;
             this.playbackRate = 1;
+            this.playlist = [];
+            this.currentTrackIndex = -1;
             if (this.$refs.audioPlayer) this.$refs.audioPlayer.playbackRate = 1;
         },
-        openFilePicker() {
-            document.getElementById('file-input').click();
+        async selectFolder() {
+            if (!window.showDirectoryPicker) {
+                this.notification = 'Folder selection is not supported by your browser.';
+                return;
+            }
+            try {
+                const dirHandle = await window.showDirectoryPicker();
+                const audioFiles = [];
+                for await (const entry of dirHandle.values()) {
+                    if (entry.kind === 'file' && entry.name.match(/\.(mp3|wav|ogg|aac|flac|m4a)$/i)) {
+                        audioFiles.push(entry);
+                    }
+                }
+                if (audioFiles.length > 0) {
+                    this.playlist = audioFiles.sort((a, b) => a.name.localeCompare(b.name));
+                    this.playTrack(0);
+                } else {
+                    this.notification = 'No audio files found in the selected folder.';
+                }
+            } catch (err) {
+                console.error('Error selecting folder:', err);
+            }
         },
-        handleFileChange(event) {
-            const file = event.target.files[0];
-            if (!file) return;
+        async playTrack(index) {
+            if (index < 0 || index >= this.playlist.length) return;
 
-            // Manually reset state for the new file
+            this.currentTrackIndex = index;
+            const fileHandle = this.playlist[index];
+            const file = await fileHandle.getFile();
+
+            // Reset track-specific info
             this.trackTitle = '';
             this.trackArtist = '';
             this.artworkSrc = '';
             this.isPlaying = false;
             this.playbackTime = 0;
-            if (this.$refs.audioPlayer) this.$refs.audioPlayer.pause();
 
             this.audioSrc = URL.createObjectURL(file);
-            this.audioFileName = file.name;
-            this.notification = '';
-            this.sendSyncData({ type: 'NEW_SONG', name: file.name });
+            this.sendSyncData({ type: 'CHANGE_TRACK', index });
 
             window.jsmediatags.read(file, {
                 onSuccess: (tag) => {
@@ -96,11 +125,21 @@ const appConfig = {
                         this.artworkSrc = `data:${picture.format};base64,${base64String}`;
                     }
                 },
-                onError: (error) => {
-                    console.log('No metadata found, falling back to filename.');
-                    this.trackTitle = this.audioFileName.replace(/\.[^/.]+$/, "");
-                }
+                onError: (error) => { console.log('No metadata found for this track.'); }
             });
+            this.$nextTick(() => {
+                this.$refs.audioPlayer.play();
+            });
+        },
+        nextTrack() {
+            if (this.playlist.length === 0) return;
+            const newIndex = (this.currentTrackIndex + 1) % this.playlist.length;
+            this.playTrack(newIndex);
+        },
+        previousTrack() {
+            if (this.playlist.length === 0) return;
+            const newIndex = (this.currentTrackIndex - 1 + this.playlist.length) % this.playlist.length;
+            this.playTrack(newIndex);
         },
         togglePlayPause() {
             const audioPlayer = this.$refs.audioPlayer;
@@ -128,8 +167,6 @@ const appConfig = {
             this.$refs.audioPlayer.playbackRate = newRate;
             this.sendSyncData({ type: 'CHANGE_SPEED', rate: newRate });
         },
-
-        // --- P2P Sync Methods ---
         sendSyncData(data) {
             if (this.peer && this.connected) {
                 try {
@@ -148,8 +185,6 @@ const appConfig = {
         handleSeek() {
             if (!this.seeking) this.sendSyncData({ type: 'SEEK', time: this.$refs.audioPlayer.currentTime });
         },
-
-        // --- Connection (Modal) Methods ---
         resetConnectionState() {
             this.showConnectionModal = false;
             this.connectionStep = 'initial';
@@ -237,8 +272,8 @@ const appConfig = {
                         this.playbackRate = message.rate;
                         audioPlayer.playbackRate = message.rate;
                         break;
-                    case 'NEW_SONG':
-                        this.notification = `Friend selected: ${message.name}. Please select the same file.`;
+                    case 'CHANGE_TRACK':
+                        this.playTrack(message.index);
                         break;
                 }
                 setTimeout(() => this.seeking = false, 500);
