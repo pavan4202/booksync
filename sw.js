@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sync-audio-pwa-cache-v2';
+const CACHE_NAME = 'sync-audio-pwa-cache-v3';
 const urlsToCache = [
   './',
   'index.html',
@@ -9,8 +9,9 @@ const urlsToCache = [
   'icons/icon-512.png',
   'https://cdn.jsdelivr.net/npm/simple-peer@9.11.1/simplepeer.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js',
-  'https://unpkg.com/vue@3/dist/vue.global.js',
-  'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined'
+  'https://unpkg.com/vue@3/dist/vue.global.prod.js'
+  // The Google Fonts URL has been removed as it's an external resource
+  // that can cause caching issues and is better handled by the browser's own cache.
 ];
 
 self.addEventListener('install', event => {
