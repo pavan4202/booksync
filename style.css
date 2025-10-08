@@ -241,11 +241,29 @@ audio {
     max-width: 400px;
     box-shadow: 0 10px 30px rgba(0,0,0,0.2);
     text-align: left;
+    position: relative;
 }
 
-.modal-content h2 {
-    text-align: center;
-    margin-top: 0;
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.modal-header h2 {
+    margin: 0;
+    text-align: left;
+}
+
+.close-btn {
+    background: none;
+    border: none;
+    font-size: 2rem;
+    color: var(--text-secondary-color);
+    cursor: pointer;
+    line-height: 1;
+    padding: 0 5px;
 }
 
 .modal-btn {

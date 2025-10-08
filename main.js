@@ -26,6 +26,7 @@ const appConfig = {
             connected: false,
             mySignal: '',
             remoteSignal: '',
+            connectionStep: 'initial', // 'initial', 'creating', 'joining'
 
             // UI State
             showConnectionModal: false,
@@ -42,7 +43,7 @@ const appConfig = {
             return this.connected ? 'connected' : 'disconnected';
         },
         displayTitle() {
-            return this.trackTitle || this.audioFileName || 'No track selected';
+            return this.trackTitle || this.audioFileName.replace(/\.[^/.]+$/, "") || 'No track selected';
         },
         displayArtist() {
             return this.trackArtist || (this.audioFileName ? 'Local File' : '');
@@ -72,22 +73,24 @@ const appConfig = {
             const file = event.target.files[0];
             if (!file) return;
 
-            // Reset state for new file
-            this.setMode(this.mode);
+            // Manually reset state for the new file
+            this.trackTitle = '';
+            this.trackArtist = '';
+            this.artworkSrc = '';
+            this.isPlaying = false;
+            this.playbackTime = 0;
+            if (this.$refs.audioPlayer) this.$refs.audioPlayer.pause();
 
             this.audioSrc = URL.createObjectURL(file);
             this.audioFileName = file.name;
             this.notification = '';
             this.sendSyncData({ type: 'NEW_SONG', name: file.name });
 
-            // Read metadata using jsmediatags
             window.jsmediatags.read(file, {
                 onSuccess: (tag) => {
-                    console.log('Metadata found:', tag);
                     const { title, artist, picture } = tag.tags;
                     this.trackTitle = title || '';
                     this.trackArtist = artist || '';
-
                     if (picture) {
                         const base64String = btoa(String.fromCharCode.apply(null, picture.data));
                         this.artworkSrc = `data:${picture.format};base64,${base64String}`;
@@ -114,9 +117,8 @@ const appConfig = {
             this.$refs.audioPlayer.currentTime = event.target.value;
         },
         skip(seconds) {
-            const audioPlayer = this.$refs.audioPlayer;
-            audioPlayer.currentTime += seconds;
-            this.sendSyncData({ type: 'SEEK', time: audioPlayer.currentTime });
+            this.$refs.audioPlayer.currentTime += seconds;
+            this.sendSyncData({ type: 'SEEK', time: this.$refs.audioPlayer.currentTime });
         },
         changeSpeed() {
             const currentIndex = this.playbackRates.indexOf(this.playbackRate);
@@ -132,9 +134,7 @@ const appConfig = {
             if (this.peer && this.connected) {
                 try {
                     this.peer.send(JSON.stringify(data));
-                } catch (error) {
-                    console.error('Error sending data: ', error);
-                }
+                } catch (error) { console.error('Error sending data: ', error); }
             }
         },
         handlePlay() {
@@ -150,6 +150,52 @@ const appConfig = {
         },
 
         // --- Connection (Modal) Methods ---
+        resetConnectionState() {
+            this.showConnectionModal = false;
+            this.connectionStep = 'initial';
+            this.mySignal = '';
+            this.remoteSignal = '';
+            this.notification = '';
+            if (this.peer) {
+                this.peer.destroy();
+                this.peer = null;
+            }
+            this.connected = false;
+        },
+        startCreateSession() {
+            this.connectionStep = 'creating';
+            this.setupPeer(true);
+        },
+        startJoinSession() {
+            this.connectionStep = 'joining';
+        },
+        generateAnswer() {
+            if (!this.remoteSignal.trim()) {
+                this.notification = 'Please paste the session code.';
+                return;
+            }
+            this.setupPeer(false);
+            this.$nextTick(() => {
+                try {
+                    this.peer.signal(JSON.parse(this.remoteSignal));
+                } catch (err) {
+                    this.notification = 'Invalid session code.';
+                    if (this.peer) this.peer.destroy();
+                    this.peer = null;
+                }
+            });
+        },
+        confirmConnection() {
+            if (!this.remoteSignal.trim()) {
+                this.notification = 'Please paste your friend\'s answer code.';
+                return;
+            }
+            try {
+                this.peer.signal(JSON.parse(this.remoteSignal));
+            } catch (err) {
+                this.notification = 'Invalid answer code.';
+            }
+        },
         copySignal(signal) {
             navigator.clipboard.writeText(signal);
             this.copyButtonText = 'Copied!';
@@ -157,27 +203,21 @@ const appConfig = {
         },
         setupPeer(initiator) {
             if (this.peer) this.peer.destroy();
-
             this.peer = new SimplePeer({ initiator, trickle: false });
 
             this.peer.on('error', (err) => {
                 console.error('peer error', err);
                 this.notification = 'Connection error. Please try again.';
-                this.peer = null;
+                this.resetConnectionState();
             });
 
             this.peer.on('connect', () => {
                 this.connected = true;
                 this.notification = 'Successfully connected!';
-                this.showConnectionModal = false;
+                setTimeout(() => this.resetConnectionState(), 1500);
             });
 
-            this.peer.on('close', () => {
-                this.connected = false;
-                this.peer = null;
-                this.mySignal = '';
-                this.notification = 'Connection closed.';
-            });
+            this.peer.on('close', () => this.resetConnectionState());
 
             this.peer.on('signal', (data) => {
                 this.mySignal = JSON.stringify(data);
@@ -190,15 +230,9 @@ const appConfig = {
                 const audioPlayer = this.$refs.audioPlayer;
 
                 switch (message.type) {
-                    case 'PLAY':
-                        audioPlayer.play();
-                        break;
-                    case 'PAUSE':
-                        audioPlayer.pause();
-                        break;
-                    case 'SEEK':
-                        audioPlayer.currentTime = message.time;
-                        break;
+                    case 'PLAY': audioPlayer.play(); break;
+                    case 'PAUSE': audioPlayer.pause(); break;
+                    case 'SEEK': audioPlayer.currentTime = message.time; break;
                     case 'CHANGE_SPEED':
                         this.playbackRate = message.rate;
                         audioPlayer.playbackRate = message.rate;
@@ -208,25 +242,6 @@ const appConfig = {
                         break;
                 }
                 setTimeout(() => this.seeking = false, 500);
-            });
-        },
-        createSession() {
-            this.setupPeer(true);
-        },
-        joinSession() {
-            if (!this.remoteSignal.trim()) {
-                this.notification = 'Please paste the session code.';
-                return;
-            }
-            this.setupPeer(false);
-            this.$nextTick(() => {
-                try {
-                    this.peer.signal(JSON.parse(this.remoteSignal));
-                } catch (err) {
-                    console.error('Invalid signal data', err);
-                    this.notification = 'Invalid session code.';
-                    this.peer = null;
-                }
             });
         }
     },
