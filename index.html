@@ -93,11 +93,11 @@
 
 
         <!-- Connection Modal -->
-        <div class="modal-overlay" v-if="showConnectionModal" @click.self="resetConnectionState">
+        <div class="modal-overlay" v-if="showConnectionModal" @click.self="closeConnectionModal">
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Sync Play</h2>
-                    <button class="close-btn" @click="resetConnectionState">&times;</button>
+                    <button class="close-btn" @click="closeConnectionModal">&times;</button>
                 </div>
                 <div class="status">
                     <span class="status-dot" :class="connectionClass"></span>
@@ -106,37 +106,22 @@
 
                 <!-- Step 1: Initial Choice -->
                 <div v-if="connectionStep === 'initial'">
-                    <button class="modal-btn" @click="startCreateSession">Create a New Session</button>
+                    <button class="modal-btn" @click="createRoom">Create a New Room</button>
                     <p class="or-divider"><span>or</span></p>
-                    <button class="modal-btn" @click="startJoinSession">Join a Session</button>
+                    <div class="join-room-wrapper">
+                        <input type="text" v-model="joinRoomName" placeholder="Enter Room Code">
+                        <button class="modal-btn" @click="joinRoom" :disabled="!joinRoomName">Join Room</button>
+                    </div>
                 </div>
 
-                <!-- Step 2a: Create Session -->
-                <div v-if="connectionStep === 'creating'">
-                    <p>1. Copy this code and send it to your friend.</p>
+                <!-- Step 2: Waiting in Room -->
+                <div v-if="connectionStep === 'waiting'">
+                    <p>Room Code:</p>
                     <div class="signal-wrapper">
-                        <textarea :value="mySignal" readonly></textarea>
-                        <button class="copy-button" @click="copySignal(mySignal)">{{ copyButtonText }}</button>
+                        <input type="text" :value="roomName" readonly>
+                        <button class="copy-button" @click="copyToClipboard(roomName)">{{ copyButtonText }}</button>
                     </div>
-                    <p>2. Paste your friend's code below.</p>
-                    <textarea v-model="remoteSignal" placeholder="Friend's answer code"></textarea>
-                    <button class="modal-btn" @click="confirmConnection" :disabled="!remoteSignal">Connect</button>
-                </div>
-
-                <!-- Step 2b: Join Session -->
-                <div v-if="connectionStep === 'joining'">
-                    <div v-if="!mySignal">
-                        <p>Paste your friend's code here to generate your answer.</p>
-                        <textarea v-model="remoteSignal" placeholder="Friend's offer code"></textarea>
-                        <button class="modal-btn" @click="generateAnswer" :disabled="!remoteSignal">Generate Answer</button>
-                    </div>
-                    <div v-else>
-                        <p>Success! Send this code back to your friend.</p>
-                        <div class="signal-wrapper">
-                            <textarea :value="mySignal" readonly></textarea>
-                            <button class="copy-button" @click="copySignal(mySignal)">{{ copyButtonText }}</button>
-                        </div>
-                    </div>
+                    <p>Waiting for another user to join...</p>
                 </div>
 
                 <div v-if="notification" class="notification">{{ notification }}</div>

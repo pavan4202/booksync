@@ -27,9 +27,10 @@ const appConfig = {
             // Connection state
             peer: null,
             connected: false,
-            mySignal: '',
-            remoteSignal: '',
-            connectionStep: 'initial',
+            ws: null,
+            roomName: '',
+            joinRoomName: '',
+            connectionStep: 'initial', // 'initial', 'waiting'
 
             // UI State
             showConnectionModal: false,
@@ -185,78 +186,137 @@ const appConfig = {
         handleSeek() {
             if (!this.seeking) this.sendSyncData({ type: 'SEEK', time: this.$refs.audioPlayer.currentTime });
         },
-        resetConnectionState() {
-            this.showConnectionModal = false;
-            this.connectionStep = 'initial';
-            this.mySignal = '';
-            this.remoteSignal = '';
-            this.notification = '';
+        // --- New Connection Logic ---
+        closeConnectionModal() {
+            if (this.ws) {
+                this.ws.close();
+                this.ws = null;
+            }
             if (this.peer) {
                 this.peer.destroy();
                 this.peer = null;
             }
+            this.showConnectionModal = false;
+            this.connectionStep = 'initial';
+            this.roomName = '';
+            this.joinRoomName = '';
+            this.notification = '';
             this.connected = false;
         },
-        startCreateSession() {
-            this.connectionStep = 'creating';
-            this.setupPeer(true);
-        },
-        startJoinSession() {
-            this.connectionStep = 'joining';
-        },
-        generateAnswer() {
-            if (!this.remoteSignal.trim()) {
-                this.notification = 'Please paste the session code.';
-                return;
-            }
-            this.setupPeer(false);
-            this.$nextTick(() => {
-                try {
-                    this.peer.signal(JSON.parse(this.remoteSignal));
-                } catch (err) {
-                    this.notification = 'Invalid session code.';
-                    if (this.peer) this.peer.destroy();
-                    this.peer = null;
-                }
-            });
-        },
-        confirmConnection() {
-            if (!this.remoteSignal.trim()) {
-                this.notification = 'Please paste your friend\'s answer code.';
-                return;
-            }
-            try {
-                this.peer.signal(JSON.parse(this.remoteSignal));
-            } catch (err) {
-                this.notification = 'Invalid answer code.';
-            }
-        },
-        copySignal(signal) {
-            navigator.clipboard.writeText(signal);
+        copyToClipboard(text) {
+            navigator.clipboard.writeText(text);
             this.copyButtonText = 'Copied!';
             setTimeout(() => this.copyButtonText = 'Copy', 2000);
         },
+        setupWebSocket() {
+            // Use 'ws' for local development, 'wss' for production
+            const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            // Assuming server is running on the same host, port 8080
+            this.ws = new WebSocket(`${wsProtocol}//${window.location.hostname}:8080`);
+
+            this.ws.onopen = () => {
+                console.log('WebSocket connected');
+            };
+
+            this.ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                switch (data.type) {
+                    case 'roomCreated':
+                        this.roomName = data.roomName;
+                        this.connectionStep = 'waiting';
+                        break;
+                    case 'roomJoined':
+                        this.roomName = data.roomName;
+                        this.notification = `Joined room ${this.roomName}. Connecting to peer...`;
+                        this.setupPeer(false); // Joiner is not the initiator
+                        break;
+                    case 'peerJoined':
+                        this.notification = 'Peer joined. Initiating connection...';
+                        this.setupPeer(true); // Creator is the initiator
+                        break;
+                    case 'offer':
+                    case 'answer':
+                    case 'candidate':
+                        if (this.peer) this.peer.signal(data);
+                        break;
+                    case 'peerLeft':
+                        this.notification = 'Peer has disconnected.';
+                        this.connected = false;
+                        if(this.peer) this.peer.destroy();
+                        this.peer = null;
+                        // Don't close the modal, stay in the room
+                        this.connectionStep = 'waiting';
+                        break;
+                    case 'error':
+                        this.notification = data.message;
+                        break;
+                }
+            };
+
+            this.ws.onclose = () => {
+                console.log('WebSocket disconnected');
+                // Don't reset everything if the peer connection is already established
+                if (!this.connected) {
+                    this.notification = 'Connection to server lost.';
+                    this.connectionStep = 'initial';
+                }
+            };
+
+            this.ws.onerror = (error) => {
+                console.error('WebSocket error:', error);
+                this.notification = 'Could not connect to the signaling server.';
+                this.connectionStep = 'initial';
+            };
+        },
+        createRoom() {
+            this.setupWebSocket();
+            // Need to wait for the connection to be open before sending
+            this.ws.onopen = () => {
+                this.ws.send(JSON.stringify({ type: 'create' }));
+            };
+        },
+        joinRoom() {
+            this.setupWebSocket();
+            // Need to wait for the connection to be open before sending
+            this.ws.onopen = () => {
+                this.ws.send(JSON.stringify({ type: 'join', roomName: this.joinRoomName.toUpperCase() }));
+            };
+        },
         setupPeer(initiator) {
             if (this.peer) this.peer.destroy();
-            this.peer = new SimplePeer({ initiator, trickle: false });
+            // Trickle is often better for faster connection setup
+            this.peer = new SimplePeer({ initiator, trickle: true });
 
             this.peer.on('error', (err) => {
                 console.error('peer error', err);
-                this.notification = 'Connection error. Please try again.';
-                this.resetConnectionState();
+                this.notification = 'P2P connection error. Please try again.';
+                this.closeConnectionModal();
             });
 
             this.peer.on('connect', () => {
                 this.connected = true;
                 this.notification = 'Successfully connected!';
-                setTimeout(() => this.resetConnectionState(), 1500);
+                setTimeout(() => {
+                    this.showConnectionModal = false;
+                    this.notification = '';
+                }, 1500);
             });
 
-            this.peer.on('close', () => this.resetConnectionState());
+            this.peer.on('close', () => {
+                if(this.connected) {
+                  this.notification = 'Peer disconnected.';
+                }
+                this.closeConnectionModal();
+            });
 
             this.peer.on('signal', (data) => {
-                this.mySignal = JSON.stringify(data);
-                if (!initiator) this.copySignal(this.mySignal);
+                // Send signal data through the WebSocket
+                if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+                    // The server expects 'offer', 'answer', or 'candidate' as type
+                    // SimplePeer's signal data already has a 'type' property for offer/answer
+                    // and a 'candidate' property for candidates. We can just forward it.
+                    this.ws.send(JSON.stringify(data));
+                }
             });
 
             this.peer.on('data', (data) => {

@@ -1,0 +1,14 @@
+{
+  "name": "sync-audio-pwa",
+  "version": "1.0.0",
+  "description": "A PWA for synchronized audio playback.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node run-tests.js"
+  },
+  "dependencies": {
+    "ws": "^8.13.0",
+    "puppeteer": "^20.7.3"
+  }
+}
